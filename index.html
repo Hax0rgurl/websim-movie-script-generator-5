@@ -12,6 +12,8 @@
             }
         }
     </script>
+    <!-- load shared components as a module (keeps functionality intact) -->
+    <script type="module" src="components.js"></script>
     <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
@@ -75,55 +77,6 @@
             const msg = e?.reason?.message || e?.reason?.toString() || '';
             if(/rate limit/i.test(msg)){ console.warn('Rate limit hit; queued with backoff.'); e.preventDefault(); }
         });
-
-        function SplashPage({ onStart }) {
-            return React.createElement('div', { className: 'splash-container' },
-                React.createElement('h1', { className: 'title' }, 'Movie Script Generator'),
-                React.createElement('p', { className: 'subtitle' }, 'Bring your cinematic vision to life. From idea to pitch deck, instantly.'),
-                React.createElement('button', { onClick: onStart, className: 'splash-button' }, 'Start Generating')
-            );
-        }
-
-        function TutorialPage({ onEnter }) {
-            return React.createElement('div', { className: 'tutorial-container' },
-                React.createElement('h1', { className: 'title' }, 'How It Works'),
-                React.createElement('div', { className: 'tutorial-steps' },
-                    React.createElement('div', { className: 'tutorial-step' },
-                        React.createElement('h3', null, '1. Craft Your Idea'),
-                        React.createElement('p', null, 'Start by defining your movie\'s title, plot, genre, setting, and visual style. The more detail, the better!')
-                    ),
-                    React.createElement('div', { className: 'tutorial-step' },
-                        React.createElement('h3', null, '2. Generate Characters'),
-                        React.createElement('p', null, 'Our AI will create detailed character profiles with specific physical descriptions to ensure visual consistency.')
-                    ),
-                    React.createElement('div', { className: 'tutorial-step' },
-                        React.createElement('h3', null, '3. Write the Script'),
-                        React.createElement('p', null, 'Generate a complete, professionally formatted screenplay based on your idea and characters.')
-                    ),
-                    React.createElement('div', { className: 'tutorial-step' },
-                        React.createElement('h3', null, '4. Build the Storyboard'),
-                        React.createElement('p', null, 'The AI will break down your script minute-by-minute, creating 12 visual shots for each minute to build a complete storyboard.')
-                    ),
-                    React.createElement('div', { className: 'tutorial-step' },
-                        React.createElement('h3', null, '5. Export Your Pitch Deck'),
-                        React.createElement('p', null, 'Download a complete pitch deck as a ZIP file, including a styled HTML presentation, all storyboard images, and the full screenplay.')
-                    )
-                ),
-                React.createElement('button', { onClick: onEnter, className: 'tutorial-button' }, 'Enter the Generator')
-            );
-        }
-
-        function ProgressHUD({ progress }) {
-            if (!progress.visible) return null;
-            return React.createElement('div',{className:'progress-hud'},
-                React.createElement('div',{className:'progress-inner'},
-                    React.createElement('div',{className:'progress-bar'},
-                        React.createElement('div',{className:'progress-fill',style:{width:`${progress.percent||0}%`}})
-                    ),
-                    React.createElement('div',{className:'progress-text'},progress.message||'Working...')
-                )
-            );
-        }
 
         function MainApp() {
             const [movieTitle, setMovieTitle] = useState('');
@@ -1169,7 +1122,7 @@ ${finalScript}`;
             };
 
             return React.createElement('div', { className: 'container' },
-                React.createElement(ProgressHUD, { progress }),
+                React.createElement(window.Components.ProgressHUD, { progress }),
                 React.createElement('header', null,
                     React.createElement('h1', { className: 'title' }, 'Movie Script Generator'),
                     React.createElement('p', { className: 'subtitle' }, 'Generate professional movie scripts with storyboard visuals')
@@ -1487,11 +1440,11 @@ Output ONLY JSON: {"prompt":"<your_prompt>"}`
             const [view, setView] = useState('splash'); // 'splash', 'tutorial', 'app'
 
             if (view === 'splash') {
-                return React.createElement(SplashPage, { onStart: () => setView('tutorial') });
+                return React.createElement(window.Components.SplashPage, { onStart: () => setView('tutorial') });
             }
 
             if (view === 'tutorial') {
-                return React.createElement(TutorialPage, { onEnter: () => setView('app') });
+                return React.createElement(window.Components.TutorialPage, { onEnter: () => setView('app') });
             }
 
             return React.createElement(MainApp);
