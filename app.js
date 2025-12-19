@@ -13,8 +13,11 @@ import {
 } from './features/storyboard.js';
 import { exportPitchDeck as exportDeck, storeImageLocally } from './features/export.js';
 
-const { useState, useEffect, useCallback, createElement } = window.React;
-const { createRoot } = window.ReactDOM;
+import React, { useState, useEffect, useCallback, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+
+window.React = React;
+window.ReactDOM = { createRoot };
 
 // Lazy load Remotion components
 let Player, Img, AbsoluteFill, useCurrentFrame, interpolate, Sequence;

@@ -1,5 +1,6 @@
-// Small modular extraction of UI components using React.createElement (no JSX)
-const { createElement } = window.React;
+import React from 'react';
+window.React = React;
+const { createElement } = React;
 
 function SplashPage({ onStart }) {
   return createElement('div', { className: 'splash-container' },
