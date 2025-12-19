@@ -56,11 +56,10 @@ export async function wsVideoGen(args) {
     return __enqueue(() => __withRetry(() => window.websim.videoGen(args)));
   }
 
-  // Fallback: no videoGen API in this environment.
-  // Return a pseudo-video result that points to the input image so the UI
-  // can still play a Ken Burns-style animated shot via Remotion without errors.
-  console.warn('window.websim.videoGen is not available; falling back to image-based playback.');
-  return { url: args.image_url || args.promptImageUrl || '' };
+  // No native videoGen API available in this environment.
+  // Do NOT fake a video from a still image – surface a clear error instead.
+  console.error('window.websim.videoGen is not available in this project environment.');
+  throw new Error('Native AI video generation is not available in this project.');
 }
 
 export function uuidv4() {
