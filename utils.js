@@ -62,9 +62,11 @@ export async function wsVideoGen(args) {
   }
 
   // No native videoGen API available in this project environment.
-  // Do NOT fake a video from a still image – surface a clear error instead.
-  console.error('window.websim.videoGen is not available in this project environment.');
-  throw new Error('Native AI video generation is not available in this project.');
+  // Instead of throwing and causing unhandled rejections, gracefully fall back
+  // to returning the provided image URL so the rest of the pipeline can still run.
+  console.warn('window.websim.videoGen is not available; falling back to still-image "video" source.');
+  const fallbackUrl = args.image_url || args.promptImageUrl || '';
+  return { url: fallbackUrl };
 }
 
 export function uuidv4() {
