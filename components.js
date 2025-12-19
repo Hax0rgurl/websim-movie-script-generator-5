@@ -51,4 +51,23 @@ function ProgressHUD({ progress }) {
   );
 }
 
-window.Components = { SplashPage, TutorialPage, ProgressHUD };
+function LogConsole({ logs }) {
+  const scrollRef = React.useRef(null);
+  React.useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [logs]);
+
+  if (!logs || logs.length === 0) return null;
+
+  return createElement('div', { className: 'log-console' },
+    createElement('div', { className: 'log-header' }, 'Production Logs'),
+    createElement('div', { className: 'log-body', ref: scrollRef },
+      logs.map((log, i) => createElement('div', { key: i, className: 'log-entry' }, 
+        createElement('span', { className: 'log-time' }, log.time),
+        createElement('span', { className: 'log-msg' }, log.message)
+      ))
+    )
+  );
+}
+
+window.Components = { SplashPage, TutorialPage, ProgressHUD, LogConsole };

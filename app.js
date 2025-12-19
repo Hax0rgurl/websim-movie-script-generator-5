@@ -16,12 +16,13 @@ function MainApp() {
     characterProfiles, extrasProfiles, finalScript, minutes,
     loading, characterLoading, scriptLoading, minuteLoading, currentMinute, step,
     regeneratingShot, regeneratingCharacter, generatingAvatar,
-    progress, videoMinute, showingVideo, playingShot, editingPrompt,
+    progress, videoMinute, showingVideo, playingShot, editingPrompt, logs,
     canProceedToCharacters, canProceedToScript, canProceedToMinutes
   } = state;
 
   return createElement('div', { className: 'container' },
     createElement(window.Components.ProgressHUD, { progress }),
+    createElement(window.Components.LogConsole, { logs }),
     createElement('header', null,
       createElement('h1', { className: 'title' }, 'Movie Script Generator'),
       createElement('p', { className: 'subtitle' }, 'Generate professional movie scripts with storyboard visuals')
@@ -230,10 +231,9 @@ function MainApp() {
                   createElement('div', { style: { display: 'flex', gap: '5px' } },
                      createElement('button', { onClick: () => actions.openPromptEditor(mIndex, sIndex), className: 'small-button' }, 'Edit'),
                      createElement('button', { onClick: () => actions.regenerateShot(mIndex, sIndex), disabled: regeneratingShot === `${mIndex}_${sIndex}`, className: 'small-button' }, 'Regen'),
-                     createElement('button', {
-                       onClick: () => setters.setPlayingShot({ url: shot.imageUrl, title: `Shot ${shot.shotNumber}` }),
-                       className: 'small-button'
-                     }, 'Video')
+                     shot.videoUrl 
+                       ? createElement('button', { onClick: () => setters.setPlayingShot({ url: shot.videoUrl, title: `Shot ${shot.shotNumber}` }), className: 'small-button', style: { border: '1px solid var(--success-color)', color: 'var(--success-color)' } }, '▶ Play Video')
+                       : createElement('button', { onClick: () => actions.generateVideo(mIndex, sIndex), className: 'small-button' }, 'AI Video')
                   )
                 ),
                 shot.imageUrl ? createElement('div', { className: 'shot-image' }, createElement('img', { src: shot.imageUrl })) : createElement('div', { className: 'loading' }, '...')
@@ -286,19 +286,21 @@ function MainApp() {
         style: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.95)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'center' },
         onClick: () => setters.setPlayingShot(null)
       },
-        createElement('div', { style: { width: '80%', height: '80%', aspectRatio: '16/9' }, onClick: e => e.stopPropagation() },
-           createElement(Player, {
-             component: SingleShotComposition,
-             inputProps: { src: playingShot.url },
-             durationInFrames: 150,
-             fps: 30,
-             compositionWidth: 1920,
-             compositionHeight: 1080,
-             controls: true,
-             autoPlay: true,
-             loop: true,
-             style: { width: '100%', height: '100%' }
-           })
+        createElement('div', { style: { width: '80%', height: '80%', aspectRatio: '16/9', display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#000' }, onClick: e => e.stopPropagation() },
+           playingShot.url.endsWith('.mp4') || playingShot.url.includes('blob:') || playingShot.url.startsWith('https://api.websim')
+             ? createElement('video', { src: playingShot.url, controls: true, autoPlay: true, style: { maxWidth: '100%', maxHeight: '100%' } })
+             : createElement(Player, {
+                 component: SingleShotComposition,
+                 inputProps: { src: playingShot.url },
+                 durationInFrames: 150,
+                 fps: 30,
+                 compositionWidth: 1920,
+                 compositionHeight: 1080,
+                 controls: true,
+                 autoPlay: true,
+                 loop: true,
+                 style: { width: '100%', height: '100%' }
+               })
         )
       )
   );

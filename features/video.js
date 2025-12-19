@@ -1,5 +1,5 @@
 import React, { createElement } from 'react';
-import { Img, AbsoluteFill, useCurrentFrame, interpolate, Sequence } from 'remotion';
+import { Img, OffthreadVideo, AbsoluteFill, useCurrentFrame, interpolate, Sequence } from 'remotion';
 
 export const SingleShotComposition = ({ src }) => {
   const frame = useCurrentFrame();
@@ -17,7 +17,7 @@ export const SingleShotComposition = ({ src }) => {
 
 export const StoryboardComposition = ({ shots }) => {
   const fps = 30;
-  const durationPerShot = fps * 3;
+  const durationPerShot = fps * 4; // 4 seconds per shot
 
   return createElement(AbsoluteFill, { style: { backgroundColor: '#000' } },
     shots.map((shot, idx) =>
@@ -27,10 +27,15 @@ export const StoryboardComposition = ({ shots }) => {
         durationInFrames: durationPerShot
       },
         createElement(AbsoluteFill, { style: { justifyContent: 'center', alignItems: 'center' } },
-          createElement(Img, {
-            src: shot.imageUrl,
-            style: { width: '100%', height: '100%', objectFit: 'contain' }
-          })
+          shot.videoUrl 
+            ? createElement(OffthreadVideo, {
+                src: shot.videoUrl,
+                style: { width: '100%', height: '100%', objectFit: 'contain' }
+              })
+            : createElement(Img, {
+                src: shot.imageUrl,
+                style: { width: '100%', height: '100%', objectFit: 'contain' }
+              })
         )
       )
     )

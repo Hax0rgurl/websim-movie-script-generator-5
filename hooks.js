@@ -9,7 +9,8 @@ import {
 import { generateScript as genScript } from './features/script.js';
 import { 
   generateMinuteBreakdown, 
-  generateImageForShot as genImageForShot 
+  generateImageForShot as genImageForShot,
+  generateVideoForShot as genVideoForShot
 } from './features/storyboard.js';
 import { exportPitchDeck as exportDeck, storeImageLocally } from './features/export.js';
 
@@ -41,8 +42,16 @@ export function useAppLogic() {
   const [showingVideo, setShowingVideo] = useState(false);
   const [playingShot, setPlayingShot] = useState(null);
   const [editingPrompt, setEditingPrompt] = useState(null);
+  const [logs, setLogs] = useState([]);
 
-  const showProgress = (message, percent = 0) => setProgress({ visible: true, percent, message });
+  const addLog = (message) => {
+    const time = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute:'2-digit', second:'2-digit' });
+    setLogs(prev => [...prev, { time, message }]);
+  };
+
+  const showProgress = (message, percent = 0) => {
+    setProgress({ visible: true, percent, message });
+  };
   const hideProgress = (delay = 1200) => setTimeout(() => setProgress(p => ({ ...p, visible: false })), delay);
 
   // Persistence
@@ -102,6 +111,7 @@ export function useAppLogic() {
     const char = currentProfiles[index];
     if (!char) return;
     setGeneratingAvatar(index);
+    addLog(`Generating avatar for ${char.name}...`);
     try {
       const avatarUrl = await genCharAvatar({
         index, character: char, movieTitle, genreIdea, eraSetting, photoStyle
@@ -111,8 +121,10 @@ export function useAppLogic() {
         if (newProfiles[index]) newProfiles[index].avatarUrl = avatarUrl;
         return newProfiles;
       });
+      addLog(`Avatar generated for ${char.name}`);
     } catch (e) {
       console.error("Error generating character avatar:", e);
+      addLog(`Failed to generate avatar for ${char?.name}: ${e.message}`);
       showProgress(`Failed to generate avatar for ${char?.name}`, 100); hideProgress();
     } finally {
       setGeneratingAvatar(null);
@@ -149,7 +161,9 @@ export function useAppLogic() {
     if (characterIndexToRegenerate !== null) setRegeneratingCharacter(characterIndexToRegenerate);
     else setCharacterLoading(true);
 
-    showProgress(characterIndexToRegenerate !== null ? 'Refining character...' : 'Generating character profiles...', 10);
+    const msg = characterIndexToRegenerate !== null ? 'Refining character...' : 'Generating character profiles...';
+    showProgress(msg, 10);
+    addLog(msg);
 
     try {
       const characterData = await genCharProfiles({
@@ -214,15 +228,18 @@ export function useAppLogic() {
   const generateScript = async () => {
     if (characterProfiles.length === 0) { showProgress('Add characters first', 100); hideProgress(); return; }
     setScriptLoading(true); showProgress('Writing screenplay...', 15);
+    addLog('Writing screenplay...');
     try {
       const script = await genScript({
         movieTitle, plot, genreIdea, eraSetting, minutesToExtract, characterProfiles
       });
       setFinalScript(script);
       setStep(3);
+      addLog('Screenplay generated.');
       showProgress('Screenplay generated', 100); hideProgress();
     } catch (e) {
       console.error(e);
+      addLog(`Script generation failed: ${e.message}`);
       showProgress('Failed to generate script', 100); hideProgress();
     } finally { setScriptLoading(false); }
   };
@@ -274,18 +291,28 @@ export function useAppLogic() {
   const generateMinute = async (minuteNumber, manualPrev = null) => {
     if (!finalScript) { showProgress('Generate screenplay first', 100); hideProgress(); return; }
     setMinuteLoading(true); setCurrentMinute(minuteNumber);
+    addLog(`Starting Minute ${minuteNumber} generation...`);
     try {
       showProgress(`Breaking down minute ${minuteNumber}...`, 10);
       const breakdown = await generateMinuteBreakdown({ minuteNumber, minutesToExtract, finalScript });
+      addLog(`Minute ${minuteNumber} broken down into ${breakdown.shots.length} shots.`);
+      
       let previousShotImageUrl = null;
       if (minuteNumber > 1) {
         const prev = manualPrev || minutes[minuteNumber - 2];
         if (prev?.shots?.length) previousShotImageUrl = prev.shots[prev.shots.length - 1].imageUrl;
       }
+      
       let completed = 0;
       for (const shot of breakdown.shots) {
-        await generateImageForShot(shot, minuteNumber, shot.shotNumber, false, previousShotImageUrl);
-        previousShotImageUrl = shot.imageUrl;
+        addLog(`Generating image for Minute ${minuteNumber}, Shot ${shot.shotNumber}...`);
+        const success = await generateImageForShot(shot, minuteNumber, shot.shotNumber, false, previousShotImageUrl);
+        if (success) {
+            previousShotImageUrl = shot.imageUrl;
+            addLog(`Image generated for Shot ${shot.shotNumber}`);
+        } else {
+            addLog(`Failed to generate image for Shot ${shot.shotNumber}`);
+        }
         completed++;
         showProgress(`Minute ${minuteNumber}: rendering shot ${completed}/12`, Math.round((completed / 12) * 100));
       }
@@ -296,10 +323,12 @@ export function useAppLogic() {
         return newMinutes;
       });
       
+      addLog(`Minute ${minuteNumber} complete.`);
       showProgress(`Minute ${minuteNumber} complete`, 100); hideProgress();
       return breakdown;
     } catch (e) {
       console.error(e);
+      addLog(`Error generating Minute ${minuteNumber}: ${e.message}`);
       showProgress(`Failed to generate minute ${minuteNumber}`, 100); hideProgress();
       return null;
     } finally { setMinuteLoading(false); setCurrentMinute(0); }
@@ -307,16 +336,55 @@ export function useAppLogic() {
 
   const generateRemainingMinutes = async () => {
     if (!finalScript) return;
+    addLog("Starting batch generation...");
     let lastGenerated = null;
+    
+    // First, sync lastGenerated with the latest existing minute if we are resuming
+    const loadedMinutesCount = minutes.length;
+    if (loadedMinutesCount > 0) {
+        lastGenerated = minutes[loadedMinutesCount - 1];
+    }
+
     for (let i = 1; i <= minutesToExtract; i++) {
+      // Check against current state reference if possible, but fallback to known progress
       if (!minutes[i - 1]) {
-        // Pass lastGenerated to ensure continuity even if state is stale in this closure
+        addLog(`Queueing Minute ${i}...`);
         const result = await generateMinute(i, lastGenerated);
         if (result) lastGenerated = result;
-        await new Promise(r => setTimeout(r, 500));
+        else addLog(`Skipping subsequent minutes due to failure in Minute ${i}.`);
+        
+        // Short pause to allow UI updates and prevent total freeze
+        await new Promise(r => setTimeout(r, 1000));
       } else {
         lastGenerated = minutes[i - 1];
+        addLog(`Minute ${i} already exists. Skipping.`);
       }
+    }
+    addLog("Batch generation finished.");
+  };
+
+  const generateVideo = async (minuteIndex, shotIndex) => {
+    const shot = minutes[minuteIndex]?.shots?.[shotIndex];
+    if (!shot || !shot.imageUrl) return;
+    
+    addLog(`Generating video for Minute ${minuteIndex+1} Shot ${shotIndex+1}...`);
+    showProgress('Generating video...', 50);
+    
+    try {
+        const videoUrl = await genVideoForShot({ shot });
+        
+        setMinutes(prev => {
+            const newMins = [...prev];
+            newMins[minuteIndex].shots[shotIndex].videoUrl = videoUrl;
+            return newMins;
+        });
+        
+        addLog(`Video generated for Shot ${shotIndex+1}!`);
+        showProgress('Video ready', 100); hideProgress();
+    } catch (e) {
+        console.error(e);
+        addLog(`Video generation failed: ${e.message}`);
+        showProgress('Video generation failed', 100); hideProgress();
     }
   };
 
@@ -382,7 +450,7 @@ export function useAppLogic() {
       characterProfiles, extrasProfiles, finalScript, minutes,
       loading, characterLoading, scriptLoading, minuteLoading, currentMinute, step,
       regeneratingShot, regeneratingCharacter, generatingAvatar,
-      progress, videoMinute, showingVideo, playingShot, editingPrompt,
+      progress, videoMinute, showingVideo, playingShot, editingPrompt, logs,
       canProceedToCharacters, canProceedToScript, canProceedToMinutes
     },
     setters: {
@@ -391,7 +459,7 @@ export function useAppLogic() {
     },
     actions: {
       generateCharacterProfiles, generateScript, generateMinute, generateRemainingMinutes, regenerateShot,
-      exportPitchDeck, handleUploadFaceRef, openPromptEditor
+      exportPitchDeck, handleUploadFaceRef, openPromptEditor, generateVideo
     }
   };
 }

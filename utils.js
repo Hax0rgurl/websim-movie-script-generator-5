@@ -50,6 +50,10 @@ export async function wsImageGen(args) {
   return __enqueue(() => __withRetry(() => window.websim.imageGen(args)));
 }
 
+export async function wsVideoGen(args) {
+  return __enqueue(() => __withRetry(() => window.websim.videoGen(args)));
+}
+
 export function uuidv4() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
     const r = Math.random() * 16 | 0;

@@ -1,5 +1,5 @@
 // Minute breakdown and shot generation
-import { buildCharacterSpec, getSceneKey, urlToDataUrl, wsChat, wsImageGen } from '../utils.js';
+import { buildCharacterSpec, getSceneKey, urlToDataUrl, wsChat, wsImageGen, wsVideoGen } from '../utils.js';
 import { nanoBananaVisualPrompt } from '../prompts.js';
 
 export async function generateMinuteBreakdown({
@@ -148,4 +148,17 @@ export async function generateImageForShot({
   shot.imageUrl = imageResult.url;
 
   return { imageUrl: imageResult.url, sceneKey: sKey };
+}
+
+export async function generateVideoForShot({ shot }) {
+  if (!shot.imageUrl) throw new Error("No image available for video generation");
+  
+  const videoPrompt = `${shot.camera}, ${shot.action}, ${shot.environment}. Cinematic motion, high quality.`;
+  
+  const result = await wsVideoGen({
+    prompt: videoPrompt,
+    image_url: shot.imageUrl
+  });
+  
+  return result.url;
 }
