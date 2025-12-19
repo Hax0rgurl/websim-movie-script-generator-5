@@ -170,46 +170,31 @@ export async function exportPitchDeck({
             padding: 15px; 
             border-radius: 0;
             box-shadow: 0 0 15px rgba(255, 0, 110, 0.3);
-            overflow: hidden;
         }
 
         .shot-image-container {
             width: 100%;
+            height: 0;
+            padding-bottom: 56.25%; /* 16:9 */
+            position: relative;
             overflow: hidden;
             border: 1px solid var(--accent-color);
             margin-bottom: 10px;
-            aspect-ratio: 16/9;
-            position: relative;
         }
 
         .shot img { 
             width: 100%; 
-            height: 100%;
-            object-fit: cover;
-            transition: transform 3s ease;
-        }
-
-        .shot:hover img {
-            transform: scale(1.1);
-        }
-        
-        /* Video play icon overlay for effect */
-        .shot-image-container::after {
-            content: '▶';
+            height: 100%; 
             position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            color: rgba(255,255,255,0.7);
-            font-size: 30px;
-            opacity: 0;
-            transition: opacity 0.3s;
-            pointer-events: none;
-            text-shadow: 0 0 10px black;
+            top: 0;
+            left: 0;
+            object-fit: cover;
+            animation: kenBurns 15s infinite alternate ease-in-out;
         }
 
-        .shot:hover .shot-image-container::after {
-            opacity: 1;
+        @keyframes kenBurns {
+            0% { transform: scale(1); }
+            100% { transform: scale(1.15); }
         }
 
         .shot-details { 
@@ -300,7 +285,7 @@ export async function exportPitchDeck({
 
   // Add shot details
   for (let minute = 1; minute <= minutesToExtract; minute++) {
-    const minuteData = minutes.find((m, index) => index + 1 === minute);
+    const minuteData = minutes[minute - 1];
 
     if (minuteData) {
       deckHTML += `

@@ -3,7 +3,7 @@ import { WebsimSocket } from '@websim/websim-socket';
 
 export const room = new WebsimSocket({
   schema: {
-    project: {
+    project_v2: {
       id: "text",
       movieTitle: "text",
       plot: "text",
@@ -14,8 +14,8 @@ export const room = new WebsimSocket({
       zipFileUrl: "text",
       characterProfiles: "jsonb",
       extrasProfiles: "jsonb",
-      minutes: "jsonb",
       finalScript: "text",
+      minutes: "jsonb",
       created_at: "timestamptz"
     }
   }
@@ -25,7 +25,7 @@ export async function saveProjectState(currentState) {
   const id = currentState.movieTitle.replace(/\s+/g, '_').toLowerCase();
   if (!id) return;
 
-  await room.collection('project').upsert({
+  await room.collection('project_v2').upsert({
     id: id,
     ...currentState
   });
@@ -34,7 +34,7 @@ export async function saveProjectState(currentState) {
 export async function loadProjectState(movieTitle) {
   if (!movieTitle) return null;
   const id = movieTitle.replace(/\s+/g, '_').toLowerCase();
-  const projects = await room.collection('project').filter({ id }).getList();
+  const projects = await room.collection('project_v2').filter({ id }).getList();
   if (projects.length > 0) {
     return projects[0];
   }

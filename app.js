@@ -175,18 +175,27 @@ function MainApp() {
             onClick: () => actions.generateMinute(minute),
             disabled: !canProceedToMinutes || (minuteLoading && currentMinute !== minute),
             className: `minute-button ${minutes[minute - 1] ? 'completed' : ''}`
-          }, minuteLoading && currentMinute === minute ? `...` : (minutes[minute - 1] ? `Minute ${minute}` : `Generate Minute ${minute}`))
+          }, minuteLoading && currentMinute === minute ? `Generating...` : (minutes[minute - 1] ? `Minute ${minute}` : `Minute ${minute}`))
         )
       ),
-      minutes.length === minutesToExtract && createElement('button', {
-        onClick: actions.exportPitchDeck,
-        disabled: loading,
-        className: 'export-button'
-      }, loading ? 'Exporting...' : 'Download Pitch Deck')
+      createElement('div', { className: 'export-buttons' },
+        createElement('button', {
+          onClick: actions.generateRemainingMinutes,
+          disabled: !canProceedToMinutes || minuteLoading,
+          className: 'step-button',
+          style: { background: 'var(--primary-color)' }
+        }, minuteLoading ? 'Generating Sequence...' : 'Auto-Generate Remaining'),
+        
+        minutes.filter(Boolean).length > 0 && createElement('button', {
+          onClick: actions.exportPitchDeck,
+          disabled: loading,
+          className: 'export-button'
+        }, loading ? 'Exporting...' : 'Download Pitch Deck')
+      )
     ),
 
     // Results
-    minutes.length > 0 && createElement('div', { className: 'minutes-container' },
+    minutes.filter(Boolean).length > 0 && createElement('div', { className: 'minutes-container' },
       createElement('h2', null, 'Storyboard Results'),
       minutes.map((minute, mIndex) =>
         minute && createElement('div', { key: mIndex, className: 'minute' },

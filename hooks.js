@@ -49,13 +49,12 @@ export function useAppLogic() {
   useEffect(() => {
     const currentState = {
       movieTitle, plot, genreIdea, eraSetting, photoStyle, minutesToExtract,
-      characterProfiles, extrasProfiles, finalScript,
-      minutes // Persist minutes
+      characterProfiles, extrasProfiles, finalScript, minutes
     };
     if (currentState.movieTitle) {
       saveProjectState(currentState);
     }
-  }, [characterProfiles, extrasProfiles, finalScript, movieTitle, plot, genreIdea, eraSetting, photoStyle, minutesToExtract, minutes]);
+  }, [characterProfiles, extrasProfiles, finalScript, minutes, movieTitle, plot, genreIdea, eraSetting, photoStyle, minutesToExtract]);
 
   // Load project
   useEffect(() => {
@@ -74,8 +73,9 @@ export function useAppLogic() {
         setCharacterProfiles(loadedProfiles);
         setExtrasProfiles(p.extrasProfiles || []);
         setFinalScript(p.finalScript || '');
-        setMinutes(p.minutes || []); // Restore minutes
-        if (p.finalScript) setStep(4);
+        setMinutes(p.minutes || []);
+        if (p.minutes && p.minutes.filter(Boolean).length > 0) setStep(4);
+        else if (p.finalScript) setStep(4);
         else if (loadedProfiles.length > 0) setStep(3);
         else if (p.plot) setStep(2);
         else setStep(1);
@@ -271,56 +271,53 @@ export function useAppLogic() {
     } finally { setRegeneratingShot(null); }
   };
 
-  const generateMinute = async (minuteNumber) => {
+  const generateMinute = async (minuteNumber, manualPrev = null) => {
     if (!finalScript) { showProgress('Generate screenplay first', 100); hideProgress(); return; }
     setMinuteLoading(true); setCurrentMinute(minuteNumber);
     try {
       showProgress(`Breaking down minute ${minuteNumber}...`, 10);
       const breakdown = await generateMinuteBreakdown({ minuteNumber, minutesToExtract, finalScript });
-      
-      // Initialize the minute in state immediately
-      setMinutes(prev => {
-        const next = [...prev];
-        next[minuteNumber - 1] = breakdown;
-        return next;
-      });
-
       let previousShotImageUrl = null;
       if (minuteNumber > 1) {
-        // Use state updater to get latest minutes if needed, but for previous image current render state is likely fine
-        // as we rely on previous minute being done.
-        const prev = minutes[minuteNumber - 2];
+        const prev = manualPrev || minutes[minuteNumber - 2];
         if (prev?.shots?.length) previousShotImageUrl = prev.shots[prev.shots.length - 1].imageUrl;
       }
-
       let completed = 0;
-      for (let i = 0; i < breakdown.shots.length; i++) {
-        const shot = breakdown.shots[i];
+      for (const shot of breakdown.shots) {
         await generateImageForShot(shot, minuteNumber, shot.shotNumber, false, previousShotImageUrl);
         previousShotImageUrl = shot.imageUrl;
         completed++;
-        
-        // Update state incrementally so user sees images appear
-        setMinutes(prev => {
-           const next = [...prev];
-           if (next[minuteNumber - 1]) {
-             const updatedMinute = { ...next[minuteNumber - 1] };
-             updatedMinute.shots = [...updatedMinute.shots];
-             updatedMinute.shots[i] = shot; 
-             next[minuteNumber - 1] = updatedMinute;
-           }
-           return next;
-        });
-
         showProgress(`Minute ${minuteNumber}: rendering shot ${completed}/12`, Math.round((completed / 12) * 100));
       }
       
+      setMinutes(prev => {
+        const newMinutes = [...prev];
+        newMinutes[minuteNumber - 1] = breakdown;
+        return newMinutes;
+      });
+      
       showProgress(`Minute ${minuteNumber} complete`, 100); hideProgress();
-      if (minuteNumber === minutesToExtract) setStep(4);
+      return breakdown;
     } catch (e) {
       console.error(e);
       showProgress(`Failed to generate minute ${minuteNumber}`, 100); hideProgress();
+      return null;
     } finally { setMinuteLoading(false); setCurrentMinute(0); }
+  };
+
+  const generateRemainingMinutes = async () => {
+    if (!finalScript) return;
+    let lastGenerated = null;
+    for (let i = 1; i <= minutesToExtract; i++) {
+      if (!minutes[i - 1]) {
+        // Pass lastGenerated to ensure continuity even if state is stale in this closure
+        const result = await generateMinute(i, lastGenerated);
+        if (result) lastGenerated = result;
+        await new Promise(r => setTimeout(r, 500));
+      } else {
+        lastGenerated = minutes[i - 1];
+      }
+    }
   };
 
   const handleUploadFaceRef = async (index) => {
@@ -393,7 +390,7 @@ export function useAppLogic() {
       setStep, setShowingVideo, setPlayingShot, setEditingPrompt, setVideoMinute
     },
     actions: {
-      generateCharacterProfiles, generateScript, generateMinute, regenerateShot,
+      generateCharacterProfiles, generateScript, generateMinute, generateRemainingMinutes, regenerateShot,
       exportPitchDeck, handleUploadFaceRef, openPromptEditor
     }
   };
