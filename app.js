@@ -122,6 +122,7 @@ function MainApp() {
   const [progress, setProgress] = useState({ visible: false, percent: 0, message: '' });
   const [videoMinute, setVideoMinute] = useState(null);
   const [showingVideo, setShowingVideo] = useState(false);
+  const [editingPrompt, setEditingPrompt] = useState(null); // {minuteIndex, shotIndex, prompt}
 
   const showProgress = (message, percent = 0) => setProgress({ visible: true, percent, message });
   const hideProgress = (delay = 1200) => setTimeout(() => setProgress(p => ({ ...p, visible: false })), delay);
@@ -564,12 +565,14 @@ Use these specific characters (schema enforced for consistency): ${JSON.stringif
 
   const getSceneKey = (env) => (env || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-  const generateImageForShot = async (shot, minute, shotNumber, isRegenerate = false, previousShotImageUrl = null) => {
+  const generateImageForShot = async (shot, minute, shotNumber, isRegenerate = false, previousShotImageUrl = null, customPrompt = null) => {
     try {
       // Create a detailed character sheet for the prompt
       const characterSheet = [];
       const character_ref_urls = [];
       const allPeople = [...characterProfiles, ...extrasProfiles];
+      const lockedCharacters = [];
+      const lockedObjects = [];
 
       if (shot.cast?.characters && allPeople.length > 0) {
         for (const charName of shot.cast?.characters || []) {
@@ -581,6 +584,7 @@ Use these specific characters (schema enforced for consistency): ${JSON.stringif
 
           if (charDetail) {
             characterSheet.push(buildCharacterSpec(charDetail));
+            lockedCharacters.push(charDetail.name);
             const refUrl = (!charDetail.isExtra && (charDetail.faceRefUrl || charDetail.avatarUrl)) ? (charDetail.faceRefUrl || charDetail.avatarUrl) : null;
             if (refUrl) {
               character_ref_urls.push(refUrl);
@@ -612,6 +616,10 @@ Use these specific characters (schema enforced for consistency): ${JSON.stringif
         }
       }
 
+      if (shot.objects) {
+        lockedObjects.push(...shot.objects);
+      }
+
       const sKey = getSceneKey(shot.environment);
       const continuityImageUrl = sceneRefs[sKey] || previousShotImageUrl;
 
@@ -626,12 +634,12 @@ Use these specific characters (schema enforced for consistency): ${JSON.stringif
       }
 
       // Create enhanced director-style visual prompt with clear sections
-      const visualPrompt = await nanoBananaVisualPrompt({
+      const visualPrompt = customPrompt || await nanoBananaVisualPrompt({
         movieTitle, genreIdea, eraSetting, photoStyle,
         shot: {
           camera: shot.camera,
           environment: shot.environment,
-          action: shot.action.replace(/['"“”‘’].*?['"“”‘’]|says|tells|speaks|shouts|whispers|dialogue/gi, '')
+          action: shot.action.replace(/['"""''].*?['"""'']|says|tells|speaks|shouts|whispers|dialogue/gi, '')
         },
         characterSheet,
         continuityImageUrl,
@@ -661,9 +669,23 @@ Use these specific characters (schema enforced for consistency): ${JSON.stringif
     }
   };
 
-  const regenerateShot = async (minuteIndex, shotIndex) => {
+  const openPromptEditor = (minuteIndex, shotIndex) => {
+    const shot = minutes[minuteIndex].shots[shotIndex];
+    setEditingPrompt({
+      minuteIndex,
+      shotIndex,
+      prompt: shot.prompt || '',
+      lockedCharacters: shot.lockedCharacters || [],
+      lockedLocation: shot.lockedLocation || shot.environment || '',
+      lockedObjects: shot.lockedObjects || []
+    });
+  };
+
+  const regenerateShot = async (minuteIndex, shotIndex, customPrompt = null) => {
     const shotKey = `${minuteIndex}_${shotIndex}`;
-    setRegeneratingShot(shotKey); showProgress(`Regenerating shot ${shotIndex + 1}...`, 10);
+    setRegeneratingShot(shotKey); 
+    setEditingPrompt(null);
+    showProgress(`Regenerating shot ${shotIndex + 1}...`, 10);
 
     try {
       const shot = minutes[minuteIndex].shots[shotIndex];
@@ -678,7 +700,7 @@ Use these specific characters (schema enforced for consistency): ${JSON.stringif
         }
       }
 
-      const success = await generateImageForShot(shot, minuteIndex + 1, shotIndex + 1, true, previousShotImageUrl);
+      const success = await generateImageForShot(shot, minuteIndex + 1, shotIndex + 1, true, previousShotImageUrl, customPrompt);
 
       if (success) {
         // Force re-render by updating the minutes array
@@ -1453,23 +1475,47 @@ ${finalScript}`;
           minute.shots && minute.shots.length > 0 && window.React.createElement('div', { className: 'shots-container' },
             minute.shots.map((shot, sIndex) =>
               window.React.createElement('div', { key: sIndex, className: 'shot' },
-                window.React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                window.React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' } },
                   window.React.createElement('h3', null, `Shot ${shot.shotNumber}/12`),
-                  window.React.createElement('button', {
-                    onClick: () => regenerateShot(mIndex, sIndex),
-                    disabled: regeneratingShot === `${mIndex}_${sIndex}`,
-                    className: 'small-button',
-                    style: {
-                      padding: '5px 10px',
-                      fontSize: '0.8rem',
-                      backgroundColor: regeneratingShot === `${mIndex}_${sIndex}` ? '#6c757d' : 'var(--secondary-color)'
-                    }
-                  }, regeneratingShot === `${mIndex}_${sIndex}` ? 'Regenerating...' : 'Regenerate')
+                  window.React.createElement('div', { style: { display: 'flex', gap: '5px' } },
+                    window.React.createElement('button', {
+                      onClick: () => openPromptEditor(mIndex, sIndex),
+                      disabled: regeneratingShot === `${mIndex}_${sIndex}`,
+                      className: 'small-button',
+                      style: {
+                        padding: '5px 10px',
+                        fontSize: '0.8rem',
+                        backgroundColor: 'var(--accent-color)'
+                      }
+                    }, 'Edit Prompt'),
+                    window.React.createElement('button', {
+                      onClick: () => regenerateShot(mIndex, sIndex),
+                      disabled: regeneratingShot === `${mIndex}_${sIndex}`,
+                      className: 'small-button',
+                      style: {
+                        padding: '5px 10px',
+                        fontSize: '0.8rem',
+                        backgroundColor: regeneratingShot === `${mIndex}_${sIndex}` ? '#6c757d' : 'var(--secondary-color)'
+                      }
+                    }, regeneratingShot === `${mIndex}_${sIndex}` ? 'Regenerating...' : 'Regenerate')
+                  )
                 ),
                 shot.imageUrl
                   ? window.React.createElement('div', { className: 'shot-image' }, window.React.createElement('img', { src: shot.imageUrl, alt: `Shot ${shot.shotNumber}` }))
                   : window.React.createElement('div', { className: 'shot-image-placeholder' }, window.React.createElement('div', { className: 'spinner-container' }, window.React.createElement('div', { className: 'loading-spinner' }))),
                 window.React.createElement('div', { className: 'shot-content' },
+                  shot.lockedCharacters && shot.lockedCharacters.length > 0 && window.React.createElement('div', { className: 'shot-detail', style: { backgroundColor: 'rgba(255, 16, 240, 0.1)', padding: '5px', marginBottom: '5px', border: '1px solid var(--neon-pink)' } },
+                    window.React.createElement('span', { className: 'shot-detail-label' }, '🔒 Characters: '),
+                    shot.lockedCharacters.join(', ')
+                  ),
+                  shot.lockedLocation && window.React.createElement('div', { className: 'shot-detail', style: { backgroundColor: 'rgba(0, 255, 255, 0.1)', padding: '5px', marginBottom: '5px', border: '1px solid var(--neon-cyan)' } },
+                    window.React.createElement('span', { className: 'shot-detail-label' }, '🔒 Location: '),
+                    shot.lockedLocation
+                  ),
+                  shot.lockedObjects && shot.lockedObjects.length > 0 && window.React.createElement('div', { className: 'shot-detail', style: { backgroundColor: 'rgba(57, 255, 20, 0.1)', padding: '5px', marginBottom: '5px', border: '1px solid var(--success-color)' } },
+                    window.React.createElement('span', { className: 'shot-detail-label' }, '🔒 Objects: '),
+                    shot.lockedObjects.join(', ')
+                  ),
                   window.React.createElement('div', { className: 'shot-detail' },
                     window.React.createElement('span', { className: 'shot-detail-label' }, 'Camera: '),
                     shot.camera
@@ -1505,6 +1551,85 @@ ${finalScript}`;
         disabled: loading,
         className: 'export-button'
       }, loading ? 'Exporting...' : 'Download Pitch Deck & Script')
+    ),
+
+    editingPrompt && window.React.createElement('div', {
+      style: {
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: 'rgba(0,0,0,0.95)',
+        zIndex: 9999,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: '20px'
+      },
+      onClick: () => setEditingPrompt(null)
+    },
+      window.React.createElement('div', {
+        style: {
+          backgroundColor: 'var(--panel-color)',
+          border: '2px solid var(--neon-cyan)',
+          padding: '30px',
+          maxWidth: '800px',
+          width: '100%',
+          maxHeight: '80vh',
+          overflowY: 'auto'
+        },
+        onClick: (e) => e.stopPropagation()
+      },
+        window.React.createElement('h2', { style: { color: 'var(--neon-cyan)', marginBottom: '20px' } }, `Edit Prompt - Shot ${editingPrompt.shotIndex + 1}`),
+        
+        editingPrompt.lockedCharacters.length > 0 && window.React.createElement('div', { style: { marginBottom: '15px', padding: '10px', backgroundColor: 'rgba(255, 16, 240, 0.1)', border: '1px solid var(--neon-pink)' } },
+          window.React.createElement('strong', { style: { color: 'var(--neon-pink)' } }, '🔒 Locked Characters: '),
+          editingPrompt.lockedCharacters.join(', ')
+        ),
+        
+        editingPrompt.lockedLocation && window.React.createElement('div', { style: { marginBottom: '15px', padding: '10px', backgroundColor: 'rgba(0, 255, 255, 0.1)', border: '1px solid var(--neon-cyan)' } },
+          window.React.createElement('strong', { style: { color: 'var(--neon-cyan)' } }, '🔒 Locked Location: '),
+          editingPrompt.lockedLocation
+        ),
+        
+        editingPrompt.lockedObjects.length > 0 && window.React.createElement('div', { style: { marginBottom: '15px', padding: '10px', backgroundColor: 'rgba(57, 255, 20, 0.1)', border: '1px solid var(--success-color)' } },
+          window.React.createElement('strong', { style: { color: 'var(--success-color)' } }, '🔒 Locked Objects: '),
+          editingPrompt.lockedObjects.join(', ')
+        ),
+
+        window.React.createElement('textarea', {
+          value: editingPrompt.prompt,
+          onChange: (e) => setEditingPrompt({ ...editingPrompt, prompt: e.target.value }),
+          style: {
+            width: '100%',
+            minHeight: '300px',
+            marginBottom: '20px',
+            padding: '15px',
+            fontSize: '14px',
+            fontFamily: 'Courier New, monospace',
+            backgroundColor: 'rgba(0,0,0,0.7)',
+            color: 'var(--neon-cyan)',
+            border: '2px solid var(--neon-cyan)',
+            resize: 'vertical'
+          },
+          placeholder: 'Edit the image generation prompt...'
+        }),
+        
+        window.React.createElement('div', { style: { display: 'flex', gap: '10px', justifyContent: 'flex-end' } },
+          window.React.createElement('button', {
+            onClick: () => setEditingPrompt(null),
+            className: 'small-button',
+            style: { padding: '10px 20px' }
+          }, 'Cancel'),
+          window.React.createElement('button', {
+            onClick: () => regenerateShot(editingPrompt.minuteIndex, editingPrompt.shotIndex, editingPrompt.prompt),
+            className: 'small-button',
+            style: { padding: '10px 20px', backgroundColor: 'var(--secondary-color)' }
+          }, 'Regenerate with Edited Prompt')
+        )
+      )
     ),
 
     showingVideo && videoMinute !== null && (() => {
@@ -1551,14 +1676,14 @@ ${finalScript}`;
         },
         onClick: () => setShowingVideo(false)
       },
-        createElement('div', {
+        window.React.createElement('div', {
           style: { marginBottom: '20px', color: 'white', fontSize: '1.5rem' }
         }, `Minute ${videoMinute + 1} Video (Click anywhere to close)`),
-        createElement('div', { 
+        window.React.createElement('div', { 
           style: { maxWidth: '90%', maxHeight: '80%' },
           onClick: (e) => e.stopPropagation()
         },
-          createElement(Player, {
+          window.React.createElement(Player, {
             component: StoryboardVideo,
             durationInFrames: shots.length * 90,
             fps: 30,
