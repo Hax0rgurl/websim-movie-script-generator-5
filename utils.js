@@ -51,12 +51,17 @@ export async function wsImageGen(args) {
 }
 
 export async function wsVideoGen(args) {
-  // If true video generation is available, use it with rate limiting + retries
+  // Prefer the structured API: window.websim.videoGen.create(...)
+  if (window.websim && window.websim.videoGen && typeof window.websim.videoGen.create === 'function') {
+    return __enqueue(() => __withRetry(() => window.websim.videoGen.create(args)));
+  }
+
+  // Fallback: older style window.websim.videoGen(...)
   if (window.websim && typeof window.websim.videoGen === 'function') {
     return __enqueue(() => __withRetry(() => window.websim.videoGen(args)));
   }
 
-  // No native videoGen API available in this environment.
+  // No native videoGen API available in this project environment.
   // Do NOT fake a video from a still image – surface a clear error instead.
   console.error('window.websim.videoGen is not available in this project environment.');
   throw new Error('Native AI video generation is not available in this project.');
