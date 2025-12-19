@@ -120,13 +120,13 @@ function MainApp() {
             createElement('div', { className: 'character-name' }, char.name),
             createElement('div', { className: 'character-detail' },
               createElement('strong', null, 'Physical: '),
-              [
-                char.physical?.age && char.physical.age !== 'N/A' ? `${char.physical.age}yr` : null,
-                char.physical?.sex && char.physical.sex !== 'N/A' ? char.physical.sex : null,
-                char.physical?.hair && char.physical.hair !== 'N/A' ? char.physical.hair : null,
-                char.physical?.eyes && char.physical.eyes !== 'N/A' ? char.physical.eyes : null,
-                char.physical?.bodyType && char.physical.bodyType !== 'N/A' ? char.physical.bodyType : null
-              ].filter(Boolean).join(', ') || 'N/A'
+              char.physical ? [
+                char.physical.age && char.physical.age !== 'N/A' ? `${char.physical.age}yr` : null,
+                char.physical.sex && char.physical.sex !== 'N/A' ? char.physical.sex : null,
+                char.physical.hair && char.physical.hair !== 'N/A' ? char.physical.hair : null,
+                char.physical.eyes && char.physical.eyes !== 'N/A' ? char.physical.eyes : null,
+                char.physical.bodyType && char.physical.bodyType !== 'N/A' ? char.physical.bodyType : null
+              ].filter(Boolean).join(', ') : 'Details pending...'
             ),
             createElement('div', { className: 'character-detail' },
               createElement('strong', null, 'Wardrobe: '),
@@ -217,11 +217,17 @@ function MainApp() {
         minute && createElement('div', { key: mIndex, className: 'minute' },
           createElement('div', { className: 'minute-header', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
             createElement('h3', null, `Minute ${mIndex + 1} - 12 Shots`),
-            createElement('button', {
-              onClick: () => { setters.setVideoMinute(mIndex); setters.setShowingVideo(true); },
-              className: 'small-button',
-              style: { marginLeft: '10px' }
-            }, 'Generate Video')
+            createElement('div', { style: { display: 'flex', gap: '10px' } },
+              createElement('button', {
+                onClick: () => actions.generateAllVideosForMinute(mIndex),
+                className: 'small-button',
+                style: { background: 'var(--secondary-color)', color: '#000' }
+              }, '⚡ Render All Videos'),
+              createElement('button', {
+                onClick: () => { setters.setVideoMinute(mIndex); setters.setShowingVideo(true); },
+                className: 'small-button'
+              }, '▶ Play Full Minute')
+            )
           ),
           minute.shots && minute.shots.length > 0 && createElement('div', { className: 'shots-container' },
             minute.shots.map((shot, sIndex) =>

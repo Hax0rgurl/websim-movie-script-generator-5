@@ -298,9 +298,12 @@ export function useAppLogic() {
       addLog(`Minute ${minuteNumber} broken down into ${breakdown.shots.length} shots.`);
       
       let previousShotImageUrl = null;
-      if (minuteNumber > 1) {
-        const prev = manualPrev || minutes[minuteNumber - 2];
-        if (prev?.shots?.length) previousShotImageUrl = prev.shots[prev.shots.length - 1].imageUrl;
+      // Use manualPrev if provided (batch mode), otherwise look in state
+      if (manualPrev) {
+         if (manualPrev.shots?.length) previousShotImageUrl = manualPrev.shots[manualPrev.shots.length - 1].imageUrl;
+      } else if (minuteNumber > 1 && minutes[minuteNumber - 2]) {
+         const prev = minutes[minuteNumber - 2];
+         if (prev.shots?.length) previousShotImageUrl = prev.shots[prev.shots.length - 1].imageUrl;
       }
       
       let completed = 0;
@@ -309,7 +312,7 @@ export function useAppLogic() {
         const success = await generateImageForShot(shot, minuteNumber, shot.shotNumber, false, previousShotImageUrl);
         if (success) {
             previousShotImageUrl = shot.imageUrl;
-            addLog(`Image generated for Shot ${shot.shotNumber}`);
+            // addLog(`Image generated for Shot ${shot.shotNumber}`);
         } else {
             addLog(`Failed to generate image for Shot ${shot.shotNumber}`);
         }
@@ -329,7 +332,7 @@ export function useAppLogic() {
     } catch (e) {
       console.error(e);
       addLog(`Error generating Minute ${minuteNumber}: ${e.message}`);
-      showProgress(`Failed to generate minute ${minuteNumber}`, 100); hideProgress();
+      showProgress(`Failed to generate minute ${minuteNumber}: ${e.message}`, 100); hideProgress();
       return null;
     } finally { setMinuteLoading(false); setCurrentMinute(0); }
   };
@@ -346,46 +349,94 @@ export function useAppLogic() {
     }
 
     for (let i = 1; i <= minutesToExtract; i++) {
-      // Check against current state reference if possible, but fallback to known progress
-      if (!minutes[i - 1]) {
-        addLog(`Queueing Minute ${i}...`);
-        const result = await generateMinute(i, lastGenerated);
-        if (result) lastGenerated = result;
-        else addLog(`Skipping subsequent minutes due to failure in Minute ${i}.`);
-        
-        // Short pause to allow UI updates and prevent total freeze
-        await new Promise(r => setTimeout(r, 1000));
-      } else {
-        lastGenerated = minutes[i - 1];
-        addLog(`Minute ${i} already exists. Skipping.`);
+      // Since 'minutes' is stale in the loop closure, we check index vs loaded count
+      if (i <= loadedMinutesCount) {
+         addLog(`Minute ${i} exists. Skipping.`);
+         lastGenerated = minutes[i-1];
+         continue;
       }
+
+      // If we are here, we need to generate Minute i.
+      addLog(`Queueing Minute ${i}...`);
+      const result = await generateMinute(i, lastGenerated);
+      
+      if (result) {
+        lastGenerated = result;
+      } else {
+        addLog(`Stopping batch generation due to failure at Minute ${i}.`);
+        break; 
+      }
+      
+      // Pause to be nice to rate limits
+      await new Promise(r => setTimeout(r, 1500));
     }
     addLog("Batch generation finished.");
   };
 
-  const generateVideo = async (minuteIndex, shotIndex) => {
+  const generateVideo = async (minuteIndex, shotIndex, isBatch = false) => {
     const shot = minutes[minuteIndex]?.shots?.[shotIndex];
     if (!shot || !shot.imageUrl) return;
     
-    addLog(`Generating video for Minute ${minuteIndex+1} Shot ${shotIndex+1}...`);
-    showProgress('Generating video...', 50);
+    if (!isBatch) {
+      addLog(`Generating video for Minute ${minuteIndex+1} Shot ${shotIndex+1}...`);
+      showProgress('Generating video...', 50);
+    }
     
     try {
         const videoUrl = await genVideoForShot({ shot });
         
         setMinutes(prev => {
             const newMins = [...prev];
-            newMins[minuteIndex].shots[shotIndex].videoUrl = videoUrl;
+            const newMin = { ...newMins[minuteIndex] };
+            newMin.shots = [...newMin.shots];
+            newMin.shots[shotIndex] = { ...newMin.shots[shotIndex], videoUrl };
+            newMins[minuteIndex] = newMin;
             return newMins;
         });
         
-        addLog(`Video generated for Shot ${shotIndex+1}!`);
-        showProgress('Video ready', 100); hideProgress();
+        if (!isBatch) {
+          addLog(`Video generated for Shot ${shotIndex+1}!`);
+          showProgress('Video ready', 100); hideProgress();
+        }
+        return videoUrl;
     } catch (e) {
-        console.error(e);
-        addLog(`Video generation failed: ${e.message}`);
-        showProgress('Video generation failed', 100); hideProgress();
+        if (!isBatch) {
+          console.error(e);
+          addLog(`Video generation failed: ${e.message}`);
+          showProgress('Video generation failed', 100); hideProgress();
+        }
+        throw e;
     }
+  };
+
+  const generateAllVideosForMinute = async (minuteIndex) => {
+    const minute = minutes[minuteIndex];
+    if (!minute) return;
+    
+    addLog(`Starting batch video generation for Minute ${minuteIndex + 1}...`);
+    showProgress('Initializing video batch...', 0);
+    
+    const shotsToProcess = minute.shots.map((s, i) => ({...s, originalIndex: i})).filter(s => s.imageUrl && !s.videoUrl);
+    
+    if (shotsToProcess.length === 0) {
+        showProgress('All shots already have videos.', 100); hideProgress();
+        return;
+    }
+
+    let completed = 0;
+    for (const shot of shotsToProcess) {
+        try {
+            showProgress(`Generating Video ${completed + 1}/${shotsToProcess.length} (Shot ${shot.shotNumber})...`, Math.round((completed / shotsToProcess.length) * 100));
+            addLog(`Generating video for Shot ${shot.shotNumber}...`);
+            await generateVideo(minuteIndex, shot.originalIndex, true);
+            completed++;
+        } catch (e) {
+            addLog(`Failed to generate video for Shot ${shot.shotNumber}: ${e.message}`);
+        }
+    }
+    
+    showProgress('Minute video generation complete.', 100); hideProgress();
+    addLog(`Minute ${minuteIndex + 1} video generation complete.`);
   };
 
   const handleUploadFaceRef = async (index) => {
@@ -459,7 +510,7 @@ export function useAppLogic() {
     },
     actions: {
       generateCharacterProfiles, generateScript, generateMinute, generateRemainingMinutes, regenerateShot,
-      exportPitchDeck, handleUploadFaceRef, openPromptEditor, generateVideo
+      exportPitchDeck, handleUploadFaceRef, openPromptEditor, generateVideo, generateAllVideosForMinute
     }
   };
 }

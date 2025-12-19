@@ -72,12 +72,12 @@ Make the new profile more detailed and visually descriptive. Do not change the n
 Output MUST be {"characters":[...], "extras":[...]}.
 For "characters": primary cast with:
  - name
- - physical: { age, sex, hair, eyes, nose, mouth, body, bodyType } with precise, immutable values (e.g. "scar on left cheek", "bushy eyebrows")
- - clothing: { shirtColor, shirtType, pants, pantsColorTypeLength, skirt, skirtColor, skirtTypeLength, shorts, shortsType, shortsLength } (use "N/A" when not worn). BE SPECIFIC (e.g., "Neon Green" not just "Green").
+ - physical: { age, sex, hair, eyes, nose, mouth, body, bodyType } with precise, immutable values. ALL FIELDS ARE REQUIRED. Use "N/A" only if absolutely necessary.
+ - clothing: { shirtColor, shirtType, pants, pantsColorTypeLength, skirt, skirtColor, skirtTypeLength, shorts, shortsType, shortsLength }. ALL FIELDS REQUIRED. Use "N/A" if not worn.
  - personality
  - role
 For "extras": create 4-8 consistent, reusable extras labeled with unique names (e.g., "Bar Patron 1", "City Commuter 2") with the same physical/clothing schema; add field isExtra: true. Make them generic to the setting and lock wardrobe for continuity.
-CRITICAL: Use concrete specifics to ensure visual consistency. Return ONLY JSON.`;
+CRITICAL: Use concrete specifics to ensure visual consistency. ALL physical and clothing fields must be present in the JSON. Return ONLY JSON.`;
 
     userPromptContent = `Movie: ${movieTitle}
 Plot: ${plot}
