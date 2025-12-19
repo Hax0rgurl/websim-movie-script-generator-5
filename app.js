@@ -1,8 +1,6 @@
-import { __enqueue, __withRetry, uuidv4, urlToDataUrl } from './utils.js';
-import { initPrompts, wsChat } from './prompts.js';
+import { uuidv4, urlToDataUrl } from './utils.js';
 import { room, saveProjectState, loadProjectState } from './data.js';
 import { 
-  initCharacters, 
   extractCharactersFromScript, 
   generateCharacterProfiles as genCharProfiles,
   generateCharacterAvatar as genCharAvatar,
@@ -10,7 +8,6 @@ import {
 } from './features/characters.js';
 import { generateScript as genScript } from './features/script.js';
 import { 
-  initStoryboard, 
   generateMinuteBreakdown, 
   generateImageForShot as genImageForShot 
 } from './features/storyboard.js';
@@ -34,17 +31,6 @@ const loadRemotion = async () => {
   }
   return { Player, Img, AbsoluteFill, useCurrentFrame, interpolate, Sequence };
 };
-
-// Initialize modules
-initPrompts();
-initCharacters();
-initStoryboard();
-
-(function __wrapWebsim() {
-  if (!window.websim) return setTimeout(__wrapWebsim, 100);
-  window.wsChat = (args) => __enqueue(() => __withRetry(() => window.websim.chat.completions.create(args)));
-  window.wsImageGen = (args) => __enqueue(() => __withRetry(() => window.websim.imageGen(args)));
-})();
 
 window.addEventListener('unhandledrejection', (e) => {
   const msg = e?.reason?.message || e?.reason?.toString() || '';

@@ -1,16 +1,6 @@
 // Character generation and avatar management
-import { buildCharacterSpec, uuidv4, urlToDataUrl } from '../utils.js';
-import { nanoBananaVisualPrompt, wsChat } from '../prompts.js';
-
-let wsImageGen = null;
-
-export function initCharacters() {
-  if (!window.websim) {
-    setTimeout(initCharacters, 100);
-    return;
-  }
-  wsImageGen = window.wsImageGen;
-}
+import { buildCharacterSpec, uuidv4, urlToDataUrl, wsImageGen, wsChat } from '../utils.js';
+import { nanoBananaVisualPrompt } from '../prompts.js';
 
 export function extractCharactersFromScript(finalScript) {
   if (!finalScript) return [];

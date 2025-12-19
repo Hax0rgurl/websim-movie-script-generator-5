@@ -1,16 +1,6 @@
 // Minute breakdown and shot generation
-import { buildCharacterSpec, getSceneKey, urlToDataUrl } from '../utils.js';
-import { nanoBananaVisualPrompt, wsChat } from '../prompts.js';
-
-let wsImageGen = null;
-
-export function initStoryboard() {
-  if (!window.websim) {
-    setTimeout(initStoryboard, 100);
-    return;
-  }
-  wsImageGen = window.wsImageGen;
-}
+import { buildCharacterSpec, getSceneKey, urlToDataUrl, wsChat, wsImageGen } from '../utils.js';
+import { nanoBananaVisualPrompt } from '../prompts.js';
 
 export async function generateMinuteBreakdown({
   minuteNumber,
@@ -112,7 +102,7 @@ export async function generateImageForShot({
     return !c.isExtra && !(c.faceRefUrl || c.avatarUrl);
   });
   if (missingRefs.length) {
-    throw new Error(`Missing face refs: ${missingRefs.join(', ')}`);
+    console.warn(`Missing face refs: ${missingRefs.join(', ')}. Proceeding without them.`);
   }
 
   if ((shot.cast?.characters?.some(n => genericCrowdTerms.test(n)) || /crowd|busy|market|bar|street|audience|school|station/i.test(shot.environment + ' ' + shot.action)) && extrasProfiles.length) {

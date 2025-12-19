@@ -1,5 +1,5 @@
 // Screenplay generation
-import { wsChat } from '../prompts.js';
+import { wsChat } from '../utils.js';
 
 export async function generateScript({
   movieTitle,

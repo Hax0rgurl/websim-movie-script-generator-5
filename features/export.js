@@ -1,5 +1,6 @@
 // Pitch deck export
 import { saveProjectState } from '../data.js';
+import { wsChat } from '../utils.js';
 
 export async function exportPitchDeck({
   movieTitle,
@@ -24,7 +25,7 @@ export async function exportPitchDeck({
   // Compute display title and AI summary
   const displayTitle = movieTitle && movieTitle === movieTitle.toLowerCase() ? movieTitle.toUpperCase() : movieTitle;
   
-  const completionSummary = await window.wsChat({
+  const completionSummary = await wsChat({
     messages: [
       { role: "system", content: "Write a concise, compelling back-of-box movie summary (2–3 sentences). Focus on hook, stakes, and tone. No spoilers." },
       { role: "user", content: `Title: ${movieTitle}\nGenre: ${genreIdea}\nEra/Setting: ${eraSetting}\nPlot: ${plot}` }

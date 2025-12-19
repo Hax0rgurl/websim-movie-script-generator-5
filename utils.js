@@ -42,6 +42,14 @@ export async function __withRetry(fn, tries = 5, base = 800) {
   throw new Error('Failed after retries');
 }
 
+export async function wsChat(args) {
+  return __enqueue(() => __withRetry(() => window.websim.chat.completions.create(args)));
+}
+
+export async function wsImageGen(args) {
+  return __enqueue(() => __withRetry(() => window.websim.imageGen(args)));
+}
+
 export function uuidv4() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
     const r = Math.random() * 16 | 0;

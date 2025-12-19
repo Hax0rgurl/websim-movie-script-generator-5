@@ -1,15 +1,5 @@
 // LLM prompt builders
-import { __enqueue, __withRetry } from './utils.js';
-
-let wsChat = null;
-
-export function initPrompts() {
-  if (!window.websim) {
-    setTimeout(initPrompts, 100);
-    return;
-  }
-  wsChat = (args) => __enqueue(() => __withRetry(() => window.websim.chat.completions.create(args)));
-}
+import { wsChat } from './utils.js';
 
 export async function nanoBananaVisualPrompt({ movieTitle, genreIdea, eraSetting, photoStyle, shot, characterSheet, continuityImageUrl, shotObjects }) {
   const continuityInstruction = continuityImageUrl
@@ -40,4 +30,3 @@ Output ONLY JSON: {"prompt":"<your_prompt>"}`
   return prompt;
 }
 
-export { wsChat };
