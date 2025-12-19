@@ -72,8 +72,8 @@ Make the new profile more detailed and visually descriptive. Do not change the n
 Output MUST be {"characters":[...], "extras":[...]}.
 For "characters": primary cast with:
  - name
- - physical: { age, sex, hair, eyes, nose, mouth, body, bodyType } with precise, immutable values
- - clothing: { shirtColor, shirtType, pants, pantsColorTypeLength, skirt, skirtColor, skirtTypeLength, shorts, shortsType, shortsLength } (use "N/A" when not worn)
+ - physical: { age, sex, hair, eyes, nose, mouth, body, bodyType } with precise, immutable values (e.g. "scar on left cheek", "bushy eyebrows")
+ - clothing: { shirtColor, shirtType, pants, pantsColorTypeLength, skirt, skirtColor, skirtTypeLength, shorts, shortsType, shortsLength } (use "N/A" when not worn). BE SPECIFIC (e.g., "Neon Green" not just "Green").
  - personality
  - role
 For "extras": create 4-8 consistent, reusable extras labeled with unique names (e.g., "Bar Patron 1", "City Commuter 2") with the same physical/clothing schema; add field isExtra: true. Make them generic to the setting and lock wardrobe for continuity.

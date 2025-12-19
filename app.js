@@ -119,7 +119,22 @@ function MainApp() {
             createElement('div', { className: 'character-name' }, char.name),
             createElement('div', { className: 'character-detail' },
               createElement('strong', null, 'Physical: '),
-              `${char.physical?.age || 'N/A'} yrs, ${char.physical?.sex || 'N/A'}`
+              [
+                char.physical?.age && char.physical.age !== 'N/A' ? `${char.physical.age}yr` : null,
+                char.physical?.sex && char.physical.sex !== 'N/A' ? char.physical.sex : null,
+                char.physical?.hair && char.physical.hair !== 'N/A' ? char.physical.hair : null,
+                char.physical?.eyes && char.physical.eyes !== 'N/A' ? char.physical.eyes : null,
+                char.physical?.bodyType && char.physical.bodyType !== 'N/A' ? char.physical.bodyType : null
+              ].filter(Boolean).join(', ') || 'N/A'
+            ),
+            createElement('div', { className: 'character-detail' },
+              createElement('strong', null, 'Wardrobe: '),
+              [
+                 (char.clothing?.shirtColor && char.clothing?.shirtColor !== 'N/A') ? `${char.clothing.shirtColor} ${char.clothing.shirtType || ''}` : null,
+                 (char.clothing?.pants && char.clothing?.pants !== 'N/A') ? `${char.clothing.pants} ${char.clothing.pantsColorTypeLength || ''}` : null,
+                 (char.clothing?.skirt && char.clothing?.skirt !== 'N/A') ? `${char.clothing.skirt} ${char.clothing.skirtColor || ''}` : null,
+                 (char.clothing?.shorts && char.clothing?.shorts !== 'N/A') ? `${char.clothing.shorts} ${char.clothing.shortsType || ''}` : null
+              ].filter(Boolean).join(', ') || 'N/A'
             ),
             createElement('div', { className: 'character-actions' },
               createElement('button', {
