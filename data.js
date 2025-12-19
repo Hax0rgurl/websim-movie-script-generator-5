@@ -14,6 +14,7 @@ export const room = new WebsimSocket({
       zipFileUrl: "text",
       characterProfiles: "jsonb",
       extrasProfiles: "jsonb",
+      minutes: "jsonb",
       finalScript: "text",
       created_at: "timestamptz"
     }

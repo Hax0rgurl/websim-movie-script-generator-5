@@ -49,12 +49,13 @@ export function useAppLogic() {
   useEffect(() => {
     const currentState = {
       movieTitle, plot, genreIdea, eraSetting, photoStyle, minutesToExtract,
-      characterProfiles, extrasProfiles, finalScript
+      characterProfiles, extrasProfiles, finalScript,
+      minutes // Persist minutes
     };
     if (currentState.movieTitle) {
       saveProjectState(currentState);
     }
-  }, [characterProfiles, extrasProfiles, finalScript, movieTitle, plot, genreIdea, eraSetting, photoStyle, minutesToExtract]);
+  }, [characterProfiles, extrasProfiles, finalScript, movieTitle, plot, genreIdea, eraSetting, photoStyle, minutesToExtract, minutes]);
 
   // Load project
   useEffect(() => {
@@ -73,6 +74,7 @@ export function useAppLogic() {
         setCharacterProfiles(loadedProfiles);
         setExtrasProfiles(p.extrasProfiles || []);
         setFinalScript(p.finalScript || '');
+        setMinutes(p.minutes || []); // Restore minutes
         if (p.finalScript) setStep(4);
         else if (loadedProfiles.length > 0) setStep(3);
         else if (p.plot) setStep(2);
@@ -275,21 +277,44 @@ export function useAppLogic() {
     try {
       showProgress(`Breaking down minute ${minuteNumber}...`, 10);
       const breakdown = await generateMinuteBreakdown({ minuteNumber, minutesToExtract, finalScript });
+      
+      // Initialize the minute in state immediately
+      setMinutes(prev => {
+        const next = [...prev];
+        next[minuteNumber - 1] = breakdown;
+        return next;
+      });
+
       let previousShotImageUrl = null;
       if (minuteNumber > 1) {
+        // Use state updater to get latest minutes if needed, but for previous image current render state is likely fine
+        // as we rely on previous minute being done.
         const prev = minutes[minuteNumber - 2];
         if (prev?.shots?.length) previousShotImageUrl = prev.shots[prev.shots.length - 1].imageUrl;
       }
+
       let completed = 0;
-      for (const shot of breakdown.shots) {
+      for (let i = 0; i < breakdown.shots.length; i++) {
+        const shot = breakdown.shots[i];
         await generateImageForShot(shot, minuteNumber, shot.shotNumber, false, previousShotImageUrl);
         previousShotImageUrl = shot.imageUrl;
         completed++;
+        
+        // Update state incrementally so user sees images appear
+        setMinutes(prev => {
+           const next = [...prev];
+           if (next[minuteNumber - 1]) {
+             const updatedMinute = { ...next[minuteNumber - 1] };
+             updatedMinute.shots = [...updatedMinute.shots];
+             updatedMinute.shots[i] = shot; 
+             next[minuteNumber - 1] = updatedMinute;
+           }
+           return next;
+        });
+
         showProgress(`Minute ${minuteNumber}: rendering shot ${completed}/12`, Math.round((completed / 12) * 100));
       }
-      const newMinutes = [...minutes];
-      newMinutes[minuteNumber - 1] = breakdown;
-      setMinutes(newMinutes);
+      
       showProgress(`Minute ${minuteNumber} complete`, 100); hideProgress();
       if (minuteNumber === minutesToExtract) setStep(4);
     } catch (e) {
