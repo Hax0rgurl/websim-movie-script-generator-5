@@ -1,7 +1,23 @@
 // Core React app and orchestration moved from inline script in index.html
 
-const { useState, useEffect, useCallback } = window.React;
+const { useState, useEffect, useCallback, createElement } = window.React;
 const { createRoot } = window.ReactDOM;
+
+// Lazy load Remotion components
+let Player, Img, AbsoluteFill, useCurrentFrame, interpolate, Sequence;
+const loadRemotion = async () => {
+  if (!Player) {
+    const playerModule = await import('@websim/remotion/player');
+    Player = playerModule.Player;
+    const remotion = await import('remotion');
+    Img = remotion.Img;
+    AbsoluteFill = remotion.AbsoluteFill;
+    useCurrentFrame = remotion.useCurrentFrame;
+    interpolate = remotion.interpolate;
+    Sequence = remotion.Sequence;
+  }
+  return { Player, Img, AbsoluteFill, useCurrentFrame, interpolate, Sequence };
+};
 
 // rate-limit queue + retry to avoid "Rate limit exceeded"
 const __rlq = [];
@@ -104,6 +120,8 @@ function MainApp() {
   const [avatarQueue, setAvatarQueue] = useState([]);
   const [sceneRefs, setSceneRefs] = useState({});
   const [progress, setProgress] = useState({ visible: false, percent: 0, message: '' });
+  const [videoMinute, setVideoMinute] = useState(null);
+  const [showingVideo, setShowingVideo] = useState(false);
 
   const showProgress = (message, percent = 0) => setProgress({ visible: true, percent, message });
   const hideProgress = (delay = 1200) => setTimeout(() => setProgress(p => ({ ...p, visible: false })), delay);
@@ -774,6 +792,22 @@ Use these specific characters (schema enforced for consistency): ${JSON.stringif
     }
   };
 
+  const generateVideoFromMinute = async (minuteIndex) => {
+    const minute = minutes[minuteIndex];
+    if (!minute || !minute.shots || minute.shots.length === 0) {
+      showProgress('No shots available for this minute', 100);
+      hideProgress();
+      return;
+    }
+
+    showProgress('Preparing video...', 50);
+    await loadRemotion();
+    setVideoMinute(minuteIndex);
+    setShowingVideo(true);
+    showProgress('Video ready', 100);
+    hideProgress();
+  };
+
   const exportPitchDeck = async () => {
     setLoading(true); showProgress('Packaging pitch deck...', 10);
     try {
@@ -1402,8 +1436,13 @@ ${finalScript}`;
       window.React.createElement('h2', null, 'Storyboard Results'),
       minutes.map((minute, mIndex) =>
         minute && window.React.createElement('div', { key: mIndex, className: 'minute' },
-          window.React.createElement('div', { className: 'minute-header' },
-            window.React.createElement('h3', null, `Minute ${mIndex + 1} - 12 Shots`)
+          window.React.createElement('div', { className: 'minute-header', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+            window.React.createElement('h3', null, `Minute ${mIndex + 1} - 12 Shots`),
+            window.React.createElement('button', {
+              onClick: () => generateVideoFromMinute(mIndex),
+              className: 'small-button',
+              style: { marginLeft: '10px' }
+            }, 'Generate Video')
           ),
 
           minute.script && window.React.createElement('div', { className: 'panel' },
@@ -1466,7 +1505,71 @@ ${finalScript}`;
         disabled: loading,
         className: 'export-button'
       }, loading ? 'Exporting...' : 'Download Pitch Deck & Script')
-    )
+    ),
+
+    showingVideo && videoMinute !== null && (() => {
+      const minute = minutes[videoMinute];
+      const shots = minute?.shots?.filter(s => s.imageUrl) || [];
+      
+      const StoryboardVideo = () => {
+        const frame = useCurrentFrame();
+        const fps = 30;
+        const durationPerShot = fps * 3; // 3 seconds per shot
+        
+        return createElement(AbsoluteFill, { style: { backgroundColor: '#000' } },
+          shots.map((shot, idx) =>
+            createElement(Sequence, {
+              key: idx,
+              from: idx * durationPerShot,
+              durationInFrames: durationPerShot
+            },
+              createElement(AbsoluteFill, { style: { justifyContent: 'center', alignItems: 'center' } },
+                createElement(Img, {
+                  src: shot.imageUrl,
+                  style: { width: '100%', height: '100%', objectFit: 'contain' }
+                })
+              )
+            )
+          )
+        );
+      };
+
+      return createElement('div', {
+        style: {
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.95)',
+          zIndex: 9999,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          alignItems: 'center',
+          padding: '20px'
+        },
+        onClick: () => setShowingVideo(false)
+      },
+        createElement('div', {
+          style: { marginBottom: '20px', color: 'white', fontSize: '1.5rem' }
+        }, `Minute ${videoMinute + 1} Video (Click anywhere to close)`),
+        createElement('div', { 
+          style: { maxWidth: '90%', maxHeight: '80%' },
+          onClick: (e) => e.stopPropagation()
+        },
+          createElement(Player, {
+            component: StoryboardVideo,
+            durationInFrames: shots.length * 90,
+            fps: 30,
+            compositionWidth: 1920,
+            compositionHeight: 1080,
+            controls: true,
+            style: { maxWidth: '100%', maxHeight: '100%' }
+          })
+        )
+      );
+    })()
   );
 }
 
