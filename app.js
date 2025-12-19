@@ -20,19 +20,60 @@ window.React = React;
 window.ReactDOM = { createRoot };
 
 // Lazy load Remotion components
-let Player, Img, AbsoluteFill, useCurrentFrame, interpolate, Sequence;
+let Remotion = {};
 const loadRemotion = async () => {
-  if (!Player) {
+  if (!Remotion.Player) {
     const playerModule = await import('@websim/remotion/player');
-    Player = playerModule.Player;
     const remotion = await import('remotion');
-    Img = remotion.Img;
-    AbsoluteFill = remotion.AbsoluteFill;
-    useCurrentFrame = remotion.useCurrentFrame;
-    interpolate = remotion.interpolate;
-    Sequence = remotion.Sequence;
+    Remotion = {
+      Player: playerModule.Player,
+      Img: remotion.Img,
+      AbsoluteFill: remotion.AbsoluteFill,
+      useCurrentFrame: remotion.useCurrentFrame,
+      interpolate: remotion.interpolate,
+      Sequence: remotion.Sequence
+    };
   }
-  return { Player, Img, AbsoluteFill, useCurrentFrame, interpolate, Sequence };
+  return Remotion;
+};
+
+// Remotion Compositions (defined outside render loop for stability)
+const SingleShotComposition = ({ src }) => {
+  const { Img, AbsoluteFill, useCurrentFrame, interpolate } = Remotion;
+  const frame = useCurrentFrame();
+  const scale = interpolate(frame, [0, 150], [1, 1.15]); // Slow zoom over 5s
+  
+  return createElement(AbsoluteFill, { style: { backgroundColor: '#000', overflow: 'hidden' } },
+    createElement(AbsoluteFill, { style: { transform: `scale(${scale})`, display: 'flex', justifyContent: 'center', alignItems: 'center' } },
+      createElement(Img, {
+        src: src,
+        style: { width: '100%', height: '100%', objectFit: 'contain' }
+      })
+    )
+  );
+};
+
+const StoryboardComposition = ({ shots }) => {
+  const { Img, AbsoluteFill, useCurrentFrame, Sequence } = Remotion;
+  const fps = 30;
+  const durationPerShot = fps * 3;
+
+  return createElement(AbsoluteFill, { style: { backgroundColor: '#000' } },
+    shots.map((shot, idx) =>
+      createElement(Sequence, {
+        key: idx,
+        from: idx * durationPerShot,
+        durationInFrames: durationPerShot
+      },
+        createElement(AbsoluteFill, { style: { justifyContent: 'center', alignItems: 'center' } },
+          createElement(Img, {
+            src: shot.imageUrl,
+            style: { width: '100%', height: '100%', objectFit: 'contain' }
+          })
+        )
+      )
+    )
+  );
 };
 
 window.addEventListener('unhandledrejection', (e) => {
@@ -69,6 +110,7 @@ function MainApp() {
   const [progress, setProgress] = useState({ visible: false, percent: 0, message: '' });
   const [videoMinute, setVideoMinute] = useState(null);
   const [showingVideo, setShowingVideo] = useState(false);
+  const [playingShot, setPlayingShot] = useState(null); // { url, title }
   const [editingPrompt, setEditingPrompt] = useState(null); // {minuteIndex, shotIndex, prompt}
 
   const showProgress = (message, percent = 0) => setProgress({ visible: true, percent, message });
@@ -529,10 +571,22 @@ Clothing (WARDROBE LOCK – IMMUTABLE): SHIRT ${cl.shirtColor || 'N/A'} ${cl.shi
       return;
     }
 
-    showProgress('Preparing video...', 50);
+    showProgress('Preparing storyboard video...', 50);
     await loadRemotion();
     setVideoMinute(minuteIndex);
     setShowingVideo(true);
+    showProgress('Video ready', 100);
+    hideProgress();
+  };
+
+  const handleShotVideo = async (shot, minuteIndex, shotIndex) => {
+    if (!shot.imageUrl) return;
+    showProgress('Generating shot video...', 50);
+    await loadRemotion();
+    setPlayingShot({
+      url: shot.imageUrl,
+      title: `Shot ${shot.shotNumber} - Minute ${minuteIndex + 1}`
+    });
     showProgress('Video ready', 100);
     hideProgress();
   };
@@ -861,7 +915,18 @@ Clothing (WARDROBE LOCK – IMMUTABLE): SHIRT ${cl.shirtColor || 'N/A'} ${cl.shi
                         fontSize: '0.8rem',
                         backgroundColor: regeneratingShot === `${mIndex}_${sIndex}` ? '#6c757d' : 'var(--secondary-color)'
                       }
-                    }, regeneratingShot === `${mIndex}_${sIndex}` ? 'Regenerating...' : 'Regenerate')
+                    }, regeneratingShot === `${mIndex}_${sIndex}` ? 'Regenerating...' : 'Regenerate'),
+                    window.React.createElement('button', {
+                      onClick: () => handleShotVideo(shot, mIndex, sIndex),
+                      className: 'small-button',
+                      style: {
+                        padding: '5px 10px',
+                        fontSize: '0.8rem',
+                        backgroundColor: 'var(--primary-color)',
+                        color: 'white',
+                        border: '1px solid var(--neon-pink)'
+                      }
+                    }, 'Generate Video')
                   )
                 ),
                 shot.imageUrl
@@ -999,29 +1064,6 @@ Clothing (WARDROBE LOCK – IMMUTABLE): SHIRT ${cl.shirtColor || 'N/A'} ${cl.shi
     showingVideo && videoMinute !== null && (() => {
       const minute = minutes[videoMinute];
       const shots = minute?.shots?.filter(s => s.imageUrl) || [];
-      
-      const StoryboardVideo = () => {
-        const frame = useCurrentFrame();
-        const fps = 30;
-        const durationPerShot = fps * 3;
-        
-        return createElement(AbsoluteFill, { style: { backgroundColor: '#000' } },
-          shots.map((shot, idx) =>
-            createElement(Sequence, {
-              key: idx,
-              from: idx * durationPerShot,
-              durationInFrames: durationPerShot
-            },
-              createElement(AbsoluteFill, { style: { justifyContent: 'center', alignItems: 'center' } },
-                createElement(Img, {
-                  src: shot.imageUrl,
-                  style: { width: '100%', height: '100%', objectFit: 'contain' }
-                })
-              )
-            )
-          )
-        );
-      };
 
       return createElement('div', {
         style: {
@@ -1042,19 +1084,61 @@ Clothing (WARDROBE LOCK – IMMUTABLE): SHIRT ${cl.shirtColor || 'N/A'} ${cl.shi
       },
         window.React.createElement('div', {
           style: { marginBottom: '20px', color: 'white', fontSize: '1.5rem' }
-        }, `Minute ${videoMinute + 1} Video (Click anywhere to close)`),
+        }, `Minute ${videoMinute + 1} Storyboard (Click anywhere to close)`),
         window.React.createElement('div', { 
-          style: { maxWidth: '90%', maxHeight: '80%' },
+          style: { maxWidth: '90%', maxHeight: '80%', aspectRatio: '16/9', width: '100%' },
           onClick: (e) => e.stopPropagation()
         },
-          window.React.createElement(Player, {
-            component: StoryboardVideo,
+          window.React.createElement(Remotion.Player, {
+            component: StoryboardComposition,
+            inputProps: { shots },
             durationInFrames: shots.length * 90,
             fps: 30,
             compositionWidth: 1920,
             compositionHeight: 1080,
             controls: true,
-            style: { maxWidth: '100%', maxHeight: '100%' }
+            style: { width: '100%', height: '100%' }
+          })
+        )
+      );
+    })(),
+
+    playingShot && (() => {
+      return createElement('div', {
+        style: {
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.95)',
+          zIndex: 9999,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          alignItems: 'center',
+          padding: '20px'
+        },
+        onClick: () => setPlayingShot(null)
+      },
+        window.React.createElement('div', {
+          style: { marginBottom: '20px', color: 'white', fontSize: '1.5rem' }
+        }, `${playingShot.title} (Click anywhere to close)`),
+        window.React.createElement('div', { 
+          style: { maxWidth: '90%', maxHeight: '80%', aspectRatio: '16/9', width: '100%' },
+          onClick: (e) => e.stopPropagation()
+        },
+          window.React.createElement(Remotion.Player, {
+            component: SingleShotComposition,
+            inputProps: { src: playingShot.url },
+            durationInFrames: 150,
+            fps: 30,
+            compositionWidth: 1920,
+            compositionHeight: 1080,
+            controls: true,
+            autoPlay: true,
+            loop: true,
+            style: { width: '100%', height: '100%' }
           })
         )
       );
